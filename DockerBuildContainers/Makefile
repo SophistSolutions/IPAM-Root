@@ -1,9 +1,9 @@
 export TOP_ROOT=$(abspath ../)/
-StroikaRoot=$(TOP_ROOT)ThirdPartyComponents/Stroika/StroikaRoot/
+StroikaSourceRoot=$(TOP_ROOT)ThirdPartyComponents/Stroika/StroikaRoot/
 
 .DEFAULT_GOAL := help
 
-DETECTED_HOST_OS=$(shell $(StroikaRoot)Build/Scripts/DetectedHostOS)
+DETECTED_HOST_OS=$(shell $(StroikaSourceRoot)Build/Scripts/DetectedHostOS)
 
 
 help:

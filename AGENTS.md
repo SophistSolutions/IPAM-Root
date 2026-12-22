@@ -17,7 +17,7 @@ disagree, this one wins.
 IPAM, the "Interplanetary Album Manager": tools to organize photo albums (and other documents) and share them over IPFS
 without handing control to a third party. It is early-stage. `Documentation/ReadMe.md` is the design (documents,
 versions, sections, tags, an API-Server that talks to IPFS), and most of it is not written yet: there is no IPFS code.
-What works today is scraping photo metadata. Version in `VERSION`; work on `v1-Dev`, each release on `v1-Release`;
+What works today is scraping photo metadata. Version in `APP_VERSION`; work on `v1-Dev`, each release on `v1-Release`;
 release notes in `Release-Notes.md`.
 
 ## Layout
@@ -48,10 +48,10 @@ release notes in `Release-Notes.md`.
   (`LibIPAM/Common/Geolocation`), `Metadata` (`Metadata::Document`'s JSON: a round trip, and reading a file in today's
   format) and `ImportMetadataTool` (runs the built ImportMetadata on a collection it makes in a temporary directory -
   JPEGs written with Exiv2, and a digiKam database with the tables ImportMetadata reads - and checks what it writes). A
-  new one copies `Metadata`'s Makefiles and project, and goes in `Tests`, the solution and `.vscode/launch.json`'s list.
+  new one copies `Metadata`'s Makefiles, and goes in `Tests` and `.vscode/launch.json`'s list.
 - `ThirdPartyComponents/` - Stroika (git submodule, at `StroikaRoot`), plus `expat` and `Exiv2`, which only
   ImportMetadata links.
-- `Workspaces/` - the VS Code workspace and a Visual Studio 2022 solution (Visual Studio is for debugging; make builds).
+- `Workspaces/` - the VS Code workspace.
 - `DockerBuildContainers/` - IPAM's build images (`sophistsolutionsinc/ipam-ubuntu-2604` and `ipam-windows-vs2k26`, on
   Stroika's `stroika-buildvm-ubuntu2604-small` and `stroika-buildvm-windows-msys-vs2k26`): tools IPAM needs beyond
   Stroika's go in their Dockerfiles. The `build-Dev-Docker-Containers` workflow (run by hand) publishes them, from its
@@ -65,22 +65,23 @@ release notes in `Release-Notes.md`.
 ## Build
 
 Stroika's build section applies. The IPAM-specific parts:
-- One build root: the first `make` (`make build-root`) points StroikaRoot's `Builds`, `ConfigurationFiles` and
-  `IntermediateFiles` at IPAM's own, so Stroika and IPAM build into the same `Builds/<CONFIG>/`.
+- One build root, made once in a fresh clone (and after `make distclean`), from IPAM's root:
+  `ThirdPartyComponents/Stroika/StroikaRoot/Build/Scripts/MakeBuildRoot`. Stroika and IPAM build into the same
+  `Builds/<CONFIG>/`, with the configurations in `IntermediateFiles/ConfigurationFiles/`. A Stroika script, `configure` or
+  `make` run by hand inside StroikaRoot finds them only with `TOP_ROOT=<IPAM's root>/` in its environment.
 - `make default-configurations` makes IPAM's list, from the top-level `Makefile`: on Windows Debug, Release,
   Release-Logging and x86/x86_64 variants (Debug and Release are not built by default - name them); on Linux and macOS
   Debug and Release, with the default compiler. All get `--ATLMFC no`. IPAM takes Stroika's configure defaults
   (compiler, C++ standard, ...) - a flag here needs an IPAM reason (LGP, 2026-10-23).
-- `make CONFIGURATION=Debug all -j8` builds, in order: the Stroika libraries (with `QUICK_BUILD=1`, so libraries already
-  there are not rebuilt), expat, Exiv2, `LibIPAM`, `Tools`, `Tests`, `API-Server`. `make all` alone builds every
-  default configuration - slow.
+- `make CONFIGURATION=Debug all -j8` builds, in order: the Stroika libraries (by Stroika's CMake build), expat, Exiv2,
+  `LibIPAM`, `Tools`, `Tests`, `API-Server`. `make all` alone builds every default configuration - slow.
 - Output: `Builds/<CONFIG>/libIPAM.lib` and `Builds/<CONFIG>/IPAM/<project path>/<name>.exe` (eg
   `Builds/Debug/IPAM/Tools/ImportMetadata/ImportMetadata.exe`); objects under `IntermediateFiles/<CONFIG>/IPAM/`.
-- **A header edit rebuilds nothing, in IPAM as in Stroika.** After editing an IPAM `.h`/`.inl`,
+- **A header edit rebuilds nothing in IPAM** (unlike Stroika's own build). After editing an IPAM `.h`/`.inl`,
   `rm -rf IntermediateFiles/<CONFIG>/IPAM` before trusting a build. After moving the Stroika submodule, see "Upgrading
   Stroika".
 - A new `.cpp` is listed by hand: in its directory's Makefile `Objs` (a new `LibIPAM` directory also in `SubDirs` in
-  `LibIPAM/Makefile`), and in its `.vcxproj` and `.vcxproj.filters`.
+  `LibIPAM/Makefile`).
 - The executables link libIPAM through `Builds/<CONFIG>/lib/pkgconfig/libIPAM.pc`, which `LibIPAM/Makefile` writes:
   named as `DEFAULT_LINK_LINE`'s 2nd argument, it goes ahead of Stroika's libraries, as GNU ld needs. A library passed in
   the 4th argument (`LDFLAGS`) comes after them - fine with MSVC, undefined references on Linux. So libraries go in the
@@ -124,25 +125,26 @@ The submodule follows Stroika's releases (`v3-Release`), or `v3-Dev` between the
    and each project's `Makefile` and `Sources/Makefile` (from `Basic/MyApp/`). IPAM's copies carry its own changes
    (several projects, the expat/Exiv2 link lines, its configure flags): merge, do not copy.
 5. Check `ThirdPartyComponents/expat` and `Exiv2` against Stroika's own cmake-built components
-   (`Build/Lib/Make/Makefile-CMake-Common.mk`, `ThirdPartyComponents/libxml2/Makefile`) and its zlib library names -
+   (`ThirdPartyComponents/StroikaThirdPartyComponent.cmake`, `ThirdPartyComponents/libxml2/`) and its zlib library names -
    Stroika changes have broken them before (a stale zlib library name, 2c7ee80).
-6. Rebuild from clean - `make distclean`, then `make CONFIGURATION=Debug all -j8` (it makes the default configurations
-   again): an incremental build links the old Stroika libraries (Stroika's `Documentation/Upgrading.md` says why).
+6. Rebuild from clean - `make distclean`, `MakeBuildRoot` ("Build", above), then `make CONFIGURATION=Debug all -j8` (it
+   makes the default configurations again): configure's defaults change between versions (Stroika's
+   `Documentation/Upgrading.md`).
 7. Fix the errors, and the deprecation warnings too: deprecated Stroika names go away at v3.0a1. A renamed macro cannot
    warn - search for each old name the notes list.
 8. Build Debug and Release with MSVC, and with g++ on a Linux box; run the test; run ImportMetadata and TagStats where
    their data is.
 9. Report every change IPAM needed that the upgrade notes do not mention, and every note that was wrong or unclear, so
    Stroika's Release-Notes can be fixed.
-10. The commit's headline names the Stroika version ("Stroika 3.0d25").
+10. The commit's headline names the Stroika version ("Stroika 3.0d26").
 
 ## Releasing
 
 LGP decides when. A release is:
 1. Its section at the top of `Release-Notes.md`, laid out as Stroika's (TLDR, Upgrade Notes, Change Details,
    Release-Validation), from the commits since the last release's tag.
-2. `VERSION` without its `x` (`1.0d1x` becomes `1.0d1`), committed with the notes, on `v1-Dev`.
+2. `APP_VERSION` without its `x` (`1.0d1x` becomes `1.0d1`), committed with the notes, on `v1-Dev`.
 3. That commit pushed to `v1-Release` (`git push origin HEAD:v1-Release`), where CI builds Release as well as Debug.
 4. Once CI passes, that commit tagged with the version - no `v`, as Stroika's tags (`1.0d1`) - and the tag pushed
    (`git push origin 1.0d1`).
-5. `VERSION` set to the next version, with its `x` (`1.0d2x`), on `v1-Dev`.
+5. `APP_VERSION` set to the next version, with its `x` (`1.0d2x`), on `v1-Dev`.

@@ -27,6 +27,7 @@
 #include "Stroika/Foundation/IO/FileSystem/FileSystem.h"
 #include "Stroika/Foundation/IO/FileSystem/TemporaryFile.h"
 #include "Stroika/Foundation/Time/DateTime.h"
+#include "Stroika/Foundation/Time/ZoneNeutralDateTime.h"
 
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
@@ -109,13 +110,20 @@ namespace {
         }
     }
 
+    // Opens dbFile to write it, creating it if need be - as digiKam does, in SQLite's own journal mode, not Stroika's default,
+    // WAL: a WAL database's readers leave two more files beside it
+    Database::SQL::SQLite::Connection::Ptr OpenDigikamDB_ (const path& dbFile)
+    {
+        namespace Connection = Database::SQL::SQLite::Connection;
+        return Connection::New (Connection::Options{.fDBPath = dbFile, .fJournalMode = nullopt});
+    }
+
     // The tables and columns of a digiKam database that ImportMetadata reads. digiKam keeps dates in local time, with no
     // offset (so ImportMetadata writes them with none), and an album's path relative to its album root - "/" for the album
     // root itself.
     void WriteDigikamDB_ (const path& dbFile, const path& albumRoot)
     {
-        using namespace Database::SQL;
-        auto conn = SQLite::Connection::New (SQLite::Connection::Options{.fDBPath = dbFile});
+        auto conn = OpenDigikamDB_ (dbFile);
         conn.Exec ("CREATE TABLE AlbumRoots (id INTEGER PRIMARY KEY, identifier TEXT, specificPath TEXT);"
                    "CREATE TABLE Albums (id INTEGER PRIMARY KEY, albumRoot INTEGER NOT NULL, relativePath TEXT NOT NULL);"
                    "CREATE TABLE Images (id INTEGER PRIMARY KEY, album INTEGER, name TEXT NOT NULL);"
@@ -132,7 +140,7 @@ namespace {
                    "INSERT INTO ImageComments VALUES (1, 1, NULL, 'Fred took this one'), (2, 2, 'Sterling', 'Fred took this one'),"
                    "    (3, 3, NULL, 'Screenshot');"
                    "INSERT INTO ImagePositions VALUES (1, 40.7484, -73.9857), (2, 40.6894, -74.0447), (3, 40.7, NULL), (4, NULL, NULL);"
-                   "INSERT INTO ImageInformation VALUES (1, 5, '1964-07-04T14:30:00.000'), (2, 1, '1964-07-05T10:00:00.000'),"
+                   "INSERT INTO ImageInformation VALUES (1, 5, '1964-07-04T14:30:00.250'), (2, 1, '1964-07-05T10:00:00.000'),"
                    "    (3, 5, '1964-07-06T09:00:00.000'), (4, 3, '1964-07-07T08:00:00.000'), (5, 2, 'yesterday'), (6, 7, NULL);"
                    "INSERT INTO Tags VALUES (1, 'Fred'), (2, 'Statue of Liberty'), (3, 'Uncle Bob'), (4, 'Color Label Red');"
                    "INSERT INTO TagProperties VALUES (1, 'person', 'Fred'), (3, 'faceEngineId', '7'), (4, 'internalTag', NULL);"
@@ -141,16 +149,14 @@ namespace {
         // takes the earlier of when it was created and last modified - here last modified, which ImportMetadata knows too)
         using Time::DateTime;
         DateTime fileTime = IO::FileSystem::Default ().GetFileLastModificationDate (albumRoot / "1964 New York" / "IMG_0006.jpg").AsLocalTime ();
-        conn.Exec ("INSERT INTO ImageInformation VALUES (7, 3, '{}');"_f(
-            DateTime{fileTime.GetDate (), fileTime.GetTimeOfDay ()}.Format (DateTime::kISO8601Format)));
+        conn.Exec ("INSERT INTO ImageInformation VALUES (7, 3, '{}');"_f(Time::ZoneNeutralDateTime{fileTime}.Format (DateTime::kISO8601Format)));
     }
 
     // Names the digiKam database's album root as digiKam can: identifier (a URL, its values URL-encoded) and specificPath (the
     // root's path on the volume identifier names)
     void SetDigikamAlbumRoot_ (const path& dbFile, const String& identifier, const String& specificPath)
     {
-        using namespace Database::SQL;
-        auto conn = SQLite::Connection::New (SQLite::Connection::Options{.fDBPath = dbFile});
+        auto conn = OpenDigikamDB_ (dbFile);
         conn.Exec ("UPDATE AlbumRoots SET identifier = '{}', specificPath = '{}' WHERE id = 1;"_f(identifier.ReplaceAll ("'"sv, "''"sv),
                                                                                                   specificPath.ReplaceAll ("'"sv, "''"sv)));
     }
@@ -163,11 +169,12 @@ namespace {
         IO::FileSystem::ScopedTmpDir tmpDir{"ImportMetadataTest"};
         path                         root{static_cast<path> (tmpDir)};
         path                         images;
-        path                         database{root / "digikam4.db"};
+        path                         database;
 
         // its photos in root / imagesName
-        Collection_ (const path& imagesName = "Images")
+        Collection_ (const path& imagesName = "Images", const path& databaseName = "digikam4.db")
             : images{root / imagesName}
+            , database{root / databaseName}
         {
             WriteJPEG_ (images / "1964 New York" / "IMG_0001.jpg", [] (Exiv2::Image& image) {
                 AddIPTCKeywords_ (image, {"Fred", "Statue of Liberty", "Brooklyn Bridge", "Ignored"});
@@ -251,7 +258,8 @@ namespace {
                 keywords.read ("Grandpa");
                 keywords.read ("Farm");
                 image.xmpData ().add (Exiv2::XmpKey{"Xmp.dc.subject"}, &keywords);
-                image.xmpData ()["Xmp.xmp.Rating"] = "3";
+                image.xmpData ()["Xmp.xmp.Rating"]     = "3";
+                image.xmpData ()["Xmp.xmp.CreateDate"] = "1948-08-21"; // a date alone, as XMP allows
             });
             // text that is not ASCII (as UTF-8 bytes, or Windows-1252's): XMP's, always UTF-8
             WriteJPEG_ (images / "Scans" / "IMG_0108.jpg", [] (Exiv2::Image& image) {
@@ -263,8 +271,9 @@ namespace {
             WriteJPEG_ (images / "Scans" / "IMG_0109.jpg", [] (Exiv2::Image& image) {
                 image.iptcData ()["Iptc.Envelope.CharacterSet"] = "\x1b%G";
                 AddIPTCKeywords_ (image, {"M\xc3\xbcller"});
-                image.iptcData ()["Iptc.Application2.ObjectName"] = "F\xc3\xaate";
-                image.exifData ()["Exif.Image.ImageDescription"]  = "Grand-m\xc3\xa8re";
+                image.iptcData ()["Iptc.Application2.DateCreated"] = "1920-10-09"; // no TimeCreated: a date alone
+                image.iptcData ()["Iptc.Application2.ObjectName"]  = "F\xc3\xaate";
+                image.exifData ()["Exif.Image.ImageDescription"]   = "Grand-m\xc3\xa8re";
             });
             // IPTC's naming no character set, and EXIF's, in Windows-1252, as older Windows programs wrote them
             WriteJPEG_ (images / "Scans" / "IMG_0110.jpg", [] (Exiv2::Image& image) {
@@ -399,6 +408,7 @@ namespace {
             // XMP's standard fields: dc:title, dc:description, dc:subject's keywords, and xmp:Rating in stars (3 is 0.50)
             Document d;
             d.tags    = Set<String>{"Grandpa"sv, "Farm"sv};
+            d.date    = "1948-08-21"sv;
             d.title   = "Grandpa's farm"sv;
             d.comment = Sequence<Document::Comment>{Document::Comment{"From the hayloft"sv}};
             d.rating  = 0.50;
@@ -418,6 +428,7 @@ namespace {
             // IPTC's as the character set it names; EXIF's as UTF-8, if it is
             Document d;
             d.tags    = Set<String>{u"M\u00fcller"sv};
+            d.date    = "1920-10-09"sv;
             d.title   = u"F\u00eate"sv;
             d.comment = Sequence<Document::Comment>{Document::Comment{u"Grand-m\u00e8re"sv}};
             d.album   = "Scans"sv;
@@ -546,15 +557,7 @@ namespace {
     {
         Sequence<String> commandLine{String{ImportMetadataEXE_ ()}};
         commandLine.AppendAll (args);
-        // RunInBackground, not a timed Run: in a Debug build, that asserts when the program fails (Stroika 3.0d25) - once a
-        // Stroika upgrade brings https://github.com/SophistSolutions/Stroika/issues/1261's fix, EXPECT_ANY_THROW a timed Run
-        using Execution::ProcessRunner;
-        ProcessRunner                    runner{Execution::CommandLine{commandLine}};
-        ProcessRunner::BackgroundProcess bp = runner.RunInBackground ();
-        bp.Join (Time::DurationSeconds{5 * 60});
-        optional<ProcessRunner::ProcessResultType> result = bp.GetProcessResult ();
-        ASSERT_TRUE (result.has_value ()) << Characters::ToString (commandLine);
-        EXPECT_NE (result->fExitStatus.value_or (ProcessRunner::ExitStatusType{}), ProcessRunner::ExitStatusType{})
+        EXPECT_ANY_THROW (Execution::ProcessRunner{Execution::CommandLine{commandLine}}.Run (""sv, {}, Time::DurationSeconds{5 * 60}))
             << Characters::ToString (commandLine);
     }
 
@@ -695,20 +698,15 @@ namespace {
         EXPECT_TRUE (stdErr.Contains (", 1 directory - see "sv)) << stdErr;
     }
 
-#if qStroika_Platform_Windows
-    // Windows only: elsewhere Stroika's CommandLine decodes a narrow argument in the C++ global locale - "C", ASCII, unless
-    // the program sets it (https://github.com/SophistSolutions/Stroika/issues/1266)
     GTEST_TEST (ImportMetadata, ArgumentsOutsideTheCodePage_)
     {
-        // its photos and the output directory named outside Windows' code page (Windows-1252 here), so -s's and -o's
-        // arguments are too; not the database: Stroika 3.0d25's SQLite opens a database by its name in the code page
-        // (https://github.com/SophistSolutions/Stroika/issues/1265)
-        Collection_ c{u8"\u03a9Images"};
+        // its photos, the digiKam database and the output directory named outside Windows' code page (Windows-1252 here), so -s's,
+        // -d's and -o's arguments are too
+        Collection_ c{u8"\u03a9Images", u8"\u03a9digikam4.db"};
         path        out = c.root / u8"\u03a9out";
         ExpectSameDocuments_ (RunImportMetadata_ (c, String{c.images}, out, false), ExpectedDocuments_ (c, false));
         EXPECT_EQ (ProblemsListing_ (out / "Problems.json", c.images), kProblems_);
     }
-#endif
 
     GTEST_TEST (ImportMetadata, UnreadableDirectoryIsReported_)
     {

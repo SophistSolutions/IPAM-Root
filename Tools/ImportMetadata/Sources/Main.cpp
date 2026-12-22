@@ -65,15 +65,19 @@ namespace {
 
     // The same date and time of day, whatever zone either says: digiKam keeps a date as its local time, with no zone, so a
     // file's date that says its zone is digiKam's when its clock time is. (digiKam's MetaEngine::getItemDateTime drops the
-    // zone - its asDateTimeUTC relabels it, not converts - and never reads EXIF's OffsetTimeOriginal.) A date that will
-    // not parse matches only itself.
+    // zone - its asDateTimeUTC relabels it, not converts - and never reads EXIF's OffsetTimeOriginal.) To the second. A date
+    // that will not parse matches only itself.
     bool SameClockTime_ (const String& a, const String& b)
     {
         using Time::DateTime;
-        optional<DateTime> da = DateTime::ParseQuietly (a, DateTime::kISO8601Format);
-        optional<DateTime> db = DateTime::ParseQuietly (b, DateTime::kISO8601Format);
+        auto da = DateTime::ParseQuietly (a, DateTime::kISO8601Format);
+        auto db = DateTime::ParseQuietly (b, DateTime::kISO8601Format);
         if (da and db) {
-            return da->GetDate () == db->GetDate () and da->GetTimeOfDay () == db->GetTimeOfDay ();
+            auto seconds = [] (const DateTime& d) {
+                optional<Time::TimeOfDay> t = d.GetTimeOfDay ();
+                return t ? optional<uint32_t>{t->GetAsSecondsCount ()} : nullopt;
+            };
+            return da->GetDate () == db->GetDate () and seconds (*da) == seconds (*db);
         }
         return a == b;
     }
@@ -85,14 +89,11 @@ namespace {
 }
 
 // main's work, once its arguments are checked
-static void Import_ (const CommandLine& commandLine)
+static void Import_ (const CommandLine::OptionValues& args)
 {
-    const path     sourceDirectory = commandLine.GetArgument (kSourceDirectoryO_)->As<path> ();
-    const path     outputDirectory = commandLine.GetArgument (kOutputDirectoryO_)->As<path> ();
-    optional<path> digikamDatabase;
-    if (optional<String> arg = commandLine.GetArgument (kDigikamDatabaseO_)) {
-        digikamDatabase = arg->As<path> ();
-    }
+    const path           sourceDirectory = args.GetArgumentValue<path> (kSourceDirectoryO_);
+    const path           outputDirectory = args.GetArgumentValue<path> (kOutputDirectoryO_);
+    const optional<path> digikamDatabase = args.GetArgument<path> (kDigikamDatabaseO_);
     create_directories (outputDirectory);
 
     path digikamScrapeFilePath = outputDirectory / kDigikamScrapeFileName;
@@ -205,7 +206,7 @@ static void Import_ (const CommandLine& commandLine)
             }
             masterList.Add (it.fKey, dmd);
         }
-        if (commandLine.Has (kIncludeDigikamOnlyO_)) {
+        if (args.Has (kIncludeDigikamOnlyO_)) {
             DbgTrace ("adding digikam only info to master list"_f);
             Debug::TimingTrace ttrc;
             for (const auto& it : dbScrape) {
@@ -261,32 +262,25 @@ static void Import_ (const CommandLine& commandLine)
     }
 }
 
-// wmain on Windows, so each argument - a path - comes whole, not in the code page, which cannot name every file
-#if qStroika_Platform_Windows
-int wmain (int argc, const wchar_t* argv[])
-#else
 int main (int argc, const char* argv[])
-#endif
 {
-    CommandLine               commandLine{argc, argv};
+    const CommandLine         commandLine{argc, argv};
     Debug::TraceContextBumper ctx{"main", "argv={}"_f, commandLine};
 
-    if (commandLine.Has (StandardCommandLineOptions::kHelp)) {
+    const CommandLine::ExpectedOptionValues args = commandLine.ApplyOptionsQuietly (kAllOptions_);
+    if (not args) {
+        cerr << Characters::ToString (args.error ()) << endl;
+        cerr << commandLine.GenerateUsage (kAllOptions_) << endl;
+        return EXIT_FAILURE;
+    }
+    if (args->Has (StandardCommandLineOptions::kHelp)) {
         cerr << commandLine.GenerateUsage (kAllOptions_) << endl;
         cerr << kExamples_ << endl;
         return EXIT_SUCCESS;
     }
-    try {
-        commandLine.Validate (kAllOptions_);
-    }
-    catch (...) {
-        cerr << Characters::ToString (current_exception ()) << endl;
-        cerr << commandLine.GenerateUsage (kAllOptions_) << endl;
-        return EXIT_FAILURE;
-    }
 
     try {
-        Import_ (commandLine);
+        Import_ (*args);
     }
     catch (...) {
         DbgTrace ("got exception={}"_f, current_exception ());

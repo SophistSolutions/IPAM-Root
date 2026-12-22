@@ -23,6 +23,7 @@
 #include "Stroika/Foundation/IO/FileSystem/PathName.h"
 #include "Stroika/Foundation/Time/Date.h"
 #include "Stroika/Foundation/Time/DateTime.h"
+#include "Stroika/Foundation/Time/OptionallyZonedDateTime.h"
 
 #include "Boilerplate.h"
 #include "ImageMetadataExtraction.h"
@@ -164,7 +165,7 @@ namespace Metadata {
 
         // EXIF's date taken ("1964:07:04 14:30:00"): with its offset from UTC ("-04:00") if the camera knows it, else in the
         // camera's local time, its zone unknown
-        Time::DateTime ParseEXIFDateTime_ (const String& dateTime, const optional<String>& offset)
+        Time::OptionallyZonedDateTime ParseEXIFDateTime_ (const String& dateTime, const optional<String>& offset)
         {
             static const RegularExpression kDateTime_{"^([0-9]{4}):([0-9]{2}):([0-9]{2}) ([0-9]{2}:[0-9]{2}:[0-9]{2})$"sv};
             static const RegularExpression kOffset_{"^[+-][0-9]{2}:[0-9]{2}$"sv};
@@ -172,7 +173,20 @@ namespace Metadata {
             if (not dateTime.Matches (kDateTime_, &m) or (offset and not offset->Matches (kOffset_))) {
                 Execution::Throw (DataExchange::BadFormatException{"Invalid EXIF date and time"sv});
             }
-            return Time::DateTime::Parse ("{}-{}-{}T{}{}"_f(m[0], m[1], m[2], m[3], offset.value_or (String{})), Time::DateTime::kISO8601Format);
+            return Time::OptionallyZonedDateTime::Parse ("{}-{}-{}T{}{}"_f(m[0], m[1], m[2], m[3], offset.value_or (String{})),
+                                                         Time::DateTime::kISO8601Format);
+        }
+
+        // ISO 8601 text as Document's date holds it: a date alone, or with a time of day. DateTime says which it is:
+        // OptionallyZonedDateTime reads a date alone as its midnight, and Date ignores a time of day after the date.
+        String FormatISO8601Date_ (const String& iso8601)
+        {
+            using Time::DateTime;
+            DateTime d = DateTime::Parse (iso8601, DateTime::kISO8601Format);
+            if (not d.GetTimeOfDay ()) {
+                return Document::FormatDate (d.GetDate ());
+            }
+            return Document::FormatDate (Time::OptionallyZonedDateTime::Parse (iso8601, DateTime::kISO8601Format));
         }
 
         // An XMP language alternative's text (dc:title's, dc:description's): in the default language, else the first it has
@@ -303,15 +317,10 @@ namespace Metadata {
                         }
                     }
                     if (foundDate) {
-                        using Time::Date;
-                        using Time::DateTime;
                         // DbgTrace (L"foundDate =%s, foundTime=%s", Characters::ToString (foundDate).c_str (), Characters::ToString (foundTime).c_str ());
                         String key   = foundTime ? String{kDateKeyword} + ", "sv + String{kTimeKeyword} : String{kDateKeyword};
                         String value = foundTime ? foundDate.value () + "T"sv + foundTime.value () : foundDate.value ();
-                        readValue (key, value, [&] () {
-                            DateTime dt = foundTime ? DateTime::Parse (value, Time::DateTime::kISO8601Format) : DateTime{Date::Parse (value)};
-                            ms.date = Document::FormatDate (dt);
-                        });
+                        readValue (key, value, [&] () { ms.date = FormatISO8601Date_ (value); });
                         //DbgTrace (L"parsed date = %s", ms.date.value ().c_str ());
                     }
                     return true;
@@ -393,9 +402,7 @@ namespace Metadata {
                         }
                         else if (key == kDateKeyword) {
                             String value = String::FromUTF8 (md->value ().toString ());
-                            readValue (key, value, [&] () {
-                                ms.date = Document::FormatDate (Time::DateTime::Parse (value, Time::DateTime::kISO8601Format));
-                            });
+                            readValue (key, value, [&] () { ms.date = FormatISO8601Date_ (value); });
                         }
                         else {
                             if (key.Matches (tagEntry)) {

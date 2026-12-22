@@ -65,19 +65,21 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: true
+      # Stroika's scripts and makefiles, run here by hand, find IPAM's build root by TOP_ROOT (IPAM's own makefiles set it)
       - name: Configure ${{ matrix.config_name }}
         run: |
-          make build-root
-          cd ThirdPartyComponents/Stroika/StroikaRoot
-          ./configure ${{ matrix.config_name }} ${{ matrix.extra_config_args }}
-          cat ConfigurationFiles/${{ matrix.config_name }}.xml
+          echo "TOP_ROOT=$GITHUB_WORKSPACE/" >> "$GITHUB_ENV"
+          export TOP_ROOT="$GITHUB_WORKSPACE/"
+          ThirdPartyComponents/Stroika/StroikaRoot/Build/Scripts/MakeBuildRoot
+          (cd ThirdPartyComponents/Stroika/StroikaRoot && ./configure ${{ matrix.config_name }} ${{ matrix.extra_config_args }})
+          cat IntermediateFiles/ConfigurationFiles/${{ matrix.config_name }}.xml
       # Stroika's third-party components first, on their own, so their time shows separately and their intermediate files
       # can go before the rest is built. The runners have room to spare today; this is kept for when the build or tests grow.
       - name: Make Stroika's third-party components
         run: make --directory=ThirdPartyComponents/Stroika/StroikaRoot third-party-components
       - name: Save space
         run: |
-          make --directory=ThirdPartyComponents/Stroika/StroikaRoot/ThirdPartyComponents --silent clean
+          make --directory=ThirdPartyComponents/Stroika/StroikaRoot --silent clean
           df -h .
       - name: Make all
         run: make all
@@ -93,6 +95,7 @@ jobs:
           mkdir -p /tmp/logs
           cp --parents IntermediateFiles/${CONFIGURATION}/ThirdPartyComponents/*/*-OUT.txt /tmp/logs/ 2>/dev/null || :
           cp --parents IntermediateFiles/${CONFIGURATION}/ThirdPartyComponents/*/*.OUT /tmp/logs/ 2>/dev/null || :
+          cp --parents IntermediateFiles/${CONFIGURATION}/ThirdPartyComponents/*/BuildRecipeLog.txt /tmp/logs/ 2>/dev/null || :
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v7
@@ -148,27 +151,24 @@ jobs:
       - name: docker pull ${{ matrix.container_image }}
         run: docker pull ${{ matrix.container_image }}
       # the runners have 16GB and 4 virtual CPUs; 7GB was too little memory for Stroika's build
-      # SHLVL=1 works around a Stroika bug (https://github.com/SophistSolutions/Stroika/issues/1258) - drop it once IPAM's
-      # Stroika has the fix: openssl/Makefile has every shell read MSYS2's /etc/profile, which does cd $HOME in a shell at
-      # SHLVL 1, so OpenSSL's download fails ("../Origs-Cache/openssl-....tar.gz: No such file or directory"); this puts
-      # every shell at 2 or more
+      # TOP_ROOT: as on Linux
       - name: Start docker build environment
         run: |
-          docker run --interactive --memory 15G --cpus 4 --storage-opt 'size=120GB' --env SHLVL=1 \
+          docker run --interactive --memory 15G --cpus 4 --storage-opt 'size=120GB' --env TOP_ROOT=${IPAM_TOP_ROOT} \
             -v "${GITHUB_WORKSPACE}:c:\IPAM" --detach --name buildContainer ${{ matrix.container_image }} bash
           docker exec buildContainer df -h
       - name: Configure ${{ matrix.config_name }}
         run: |
-          docker exec --workdir ${IPAM_TOP_ROOT} buildContainer sh -c "make build-root"
+          docker exec --workdir ${IPAM_TOP_ROOT} buildContainer sh -c "ThirdPartyComponents/Stroika/StroikaRoot/Build/Scripts/MakeBuildRoot"
           docker exec --workdir ${STROIKA_TOP_ROOT} buildContainer sh -c "./configure ${{ matrix.config_name }} ${{ matrix.extra_config_args }}"
-          docker exec --workdir ${STROIKA_TOP_ROOT} buildContainer cat ConfigurationFiles/${{ matrix.config_name }}.xml
+          docker exec --workdir ${IPAM_TOP_ROOT} buildContainer cat IntermediateFiles/ConfigurationFiles/${{ matrix.config_name }}.xml
       # as on Linux: Stroika's third-party components first, so their time shows separately and their intermediate files
       # can go before the rest is built
       - name: Make Stroika's third-party components
         run: docker exec --workdir ${STROIKA_TOP_ROOT} --env MAKEFLAGS --env CONFIGURATION buildContainer make third-party-components
       - name: Save space
         run: |
-          docker exec --workdir ${STROIKA_TOP_ROOT}ThirdPartyComponents --env CONFIGURATION buildContainer make --silent clean
+          docker exec --workdir ${STROIKA_TOP_ROOT} --env CONFIGURATION buildContainer make --silent clean
           docker exec buildContainer df -h
       - name: Make all
         run: docker exec --workdir ${IPAM_TOP_ROOT} --env MAKEFLAGS --env CONFIGURATION buildContainer make all
@@ -189,3 +189,4 @@ jobs:
           path: |
             IntermediateFiles/${{ matrix.config_name }}/ThirdPartyComponents/*/*-OUT.txt
             IntermediateFiles/${{ matrix.config_name }}/ThirdPartyComponents/*/*.OUT
+            IntermediateFiles/${{ matrix.config_name }}/ThirdPartyComponents/*/BuildRecipeLog.txt

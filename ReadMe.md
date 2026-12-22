@@ -12,8 +12,11 @@ but without giving up ownership/control to a third party (like Facebook or Googl
 ## Building
 
 ~~~
+ThirdPartyComponents/Stroika/StroikaRoot/Build/Scripts/MakeBuildRoot
 make all
 ~~~
+
+The first makes the build root - where the build goes: `IntermediateFiles/` and `Builds/` - once in a fresh clone.
 
 or for a quicker build
 

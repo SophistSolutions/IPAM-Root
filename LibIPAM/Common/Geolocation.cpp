@@ -6,10 +6,9 @@
 
 #include <math.h>
 
-#include "Stroika/Foundation/Characters/FloatConversion.h"
 #include "Stroika/Foundation/Characters/Format.h"
+#include "Stroika/Foundation/Characters/Number.h"
 #include "Stroika/Foundation/Characters/RegularExpression.h"
-#include "Stroika/Foundation/Characters/String2Int.h"
 #include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
@@ -38,11 +37,11 @@ Geolocation::Coordinate::Coordinate (const String& s, const RegularExpression& r
 {
     Containers::Sequence<String> matches;
     if (s.Matches (regex, &matches)) {
-        _value                   = std::fmod (Characters::FloatConversion::ToFloat (matches[1]), 360);
+        _value                   = std::fmod (Number::Parse<double> (matches[1]), 360);
         fLastUnit_               = Unit_::eDegrees;
         double lastUnitInDegrees = 1;
         if (matches[2].length () == 2) {
-            int minutes = Characters::String2Int (matches[2]);
+            int minutes = Number::Parse<int> (matches[2]);
             if (abs (minutes) >= _kBase) {
                 Execution::Throw (DataExchange::BadFormatException{"Invalid coordinate specification (minutes > 60)"sv});
             }
@@ -51,7 +50,7 @@ Geolocation::Coordinate::Coordinate (const String& s, const RegularExpression& r
             lastUnitInDegrees = 1 / _kBase;
         }
         if (matches[3].length () == 2) {
-            int seconds = Characters::String2Int (matches[3]);
+            int seconds = Number::Parse<int> (matches[3]);
             if (abs (seconds) >= _kBase) {
                 Execution::Throw (DataExchange::BadFormatException{"Invalid coordinate specification (seconds > 60)"sv});
             }
@@ -60,7 +59,7 @@ Geolocation::Coordinate::Coordinate (const String& s, const RegularExpression& r
             lastUnitInDegrees = 1 / (_kBase * _kBase);
         }
         if (matches[4].length () > 1) {
-            _value += Characters::FloatConversion::ToFloat (matches[4]) * lastUnitInDegrees;
+            _value += Number::Parse<double> (matches[4]) * lastUnitInDegrees;
             fFractionDigits_ = matches[4].length () - 1;
         }
         _value *= (matches[0] == "-") ? -1.0 : 1.0;
@@ -76,9 +75,9 @@ double Geolocation::Coordinate::GPSCoordStringToValue (const String& coor)
     static const RegularExpression kCoordinateExp_{"^([0-9]+),([0-9]+(?:\\.[0-9]+)?)(?:,([0-9]+(?:\\.[0-9]+)?))?([NSEW])$"};
     Containers::Sequence<String>   matches;
     if (coor.Matches (kCoordinateExp_, &matches)) {
-        double degrees = FloatConversion::ToFloat (matches[0]);
-        double minutes = FloatConversion::ToFloat (matches[1]);
-        double seconds = matches[2].empty () ? 0 : FloatConversion::ToFloat (matches[2]);
+        double degrees = Number::Parse<double> (matches[0]);
+        double minutes = Number::Parse<double> (matches[1]);
+        double seconds = matches[2].empty () ? 0 : Number::Parse<double> (matches[2]);
         if (minutes >= _kBase or seconds >= _kBase) {
             Execution::Throw (DataExchange::BadFormatException{"Invalid coordinate specification (minutes or seconds >= 60)"sv});
         }
@@ -179,7 +178,7 @@ Geolocation::Geolocation (const String& isoString)
         latitude  = Latitude{matches[0]};
         longitude = Longitude{matches[1]};
         if (matches[2].length () > 1) {
-            altitude = Characters::FloatConversion::ToFloat (matches[2]);
+            altitude = Number::Parse<double> (matches[2]);
         }
     }
     else {

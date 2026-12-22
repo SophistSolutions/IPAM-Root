@@ -69,10 +69,14 @@ String Document::ToString () const
     return sb;
 }
 
-String Document::FormatDate (const Time::DateTime& d)
+String Document::FormatDate (const Time::OptionallyZonedDateTime& d)
 {
-    // not d.AsUTC (): that takes an unknown zone for UTC, and a known one loses the local time of day
     return d.Format (Time::DateTime::kISO8601Format);
+}
+
+String Document::FormatDate (const Time::Date& d)
+{
+    return d.Format (Time::Date::kISO8601Format);
 }
 
 optional<double> Document::RatingFromStars (int stars)

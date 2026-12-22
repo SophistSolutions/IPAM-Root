@@ -155,32 +155,25 @@ namespace {
     }
 }
 
-// wmain on Windows, so each argument - a path - comes whole, not in the code page, which cannot name every file
-#if qStroika_Platform_Windows
-int wmain (int argc, const wchar_t* argv[])
-#else
 int main (int argc, const char* argv[])
-#endif
 {
-    CommandLine               commandLine{argc, argv};
+    const CommandLine         commandLine{argc, argv};
     Debug::TraceContextBumper ctx{"main", "argv={}"_f, commandLine};
 
-    if (commandLine.Has (StandardCommandLineOptions::kHelp)) {
+    const CommandLine::ExpectedOptionValues args = commandLine.ApplyOptionsQuietly (kAllOptions_);
+    if (not args) {
+        cerr << Characters::ToString (args.error ()) << endl;
+        cerr << commandLine.GenerateUsage (kAllOptions_) << endl;
+        return EXIT_FAILURE;
+    }
+    if (args->Has (StandardCommandLineOptions::kHelp)) {
         cerr << commandLine.GenerateUsage (kAllOptions_) << endl;
         cerr << kExamples_ << endl;
         return EXIT_SUCCESS;
     }
-    try {
-        commandLine.Validate (kAllOptions_);
-    }
-    catch (...) {
-        cerr << Characters::ToString (current_exception ()) << endl;
-        cerr << commandLine.GenerateUsage (kAllOptions_) << endl;
-        return EXIT_FAILURE;
-    }
 
     try {
-        LoadMasterTagList_ (commandLine.GetArgument (kInputO_)->As<path> (), commandLine.GetArgument (kOutputO_)->As<path> ());
+        LoadMasterTagList_ (args->GetArgumentValue<path> (kInputO_), args->GetArgumentValue<path> (kOutputO_));
     }
     catch (...) {
         DbgTrace ("got exception={}"_f, current_exception ());

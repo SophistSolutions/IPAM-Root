@@ -1,23 +1,23 @@
 export TOP_ROOT		:=	$(abspath ../../)/
-export StroikaRoot	:=	$(TOP_ROOT)ThirdPartyComponents/Stroika/StroikaRoot/
+export StroikaSourceRoot	:=	$(TOP_ROOT)ThirdPartyComponents/Stroika/StroikaRoot/
 SrcDir				:=	$(TOP_ROOT)Tools/TagStats/
 
-include $(StroikaRoot)Build/Lib/Make/SharedMakeVariables-Default.mk
+include $(StroikaSourceRoot)Build/Lib/Make/SharedMakeVariables-Default.mk
 
-include $(StroikaRoot)Build/Lib/Make/SharedBuildRules-Default.mk
+include $(StroikaSourceRoot)Build/Lib/Make/SharedBuildRules-Default.mk
 
 SHELL=/bin/bash
 
 
 all:
-	@$(StroikaRoot)/Build/Scripts/CheckValidConfiguration $(CONFIGURATION)
+	@$(StroikaSourceRoot)/Build/Scripts/CheckValidConfiguration $(CONFIGURATION)
 	@$(MAKE) --directory=Sources --no-print-directory all
 
 
 clean clobber::
-	@$(StroikaRoot)/Build/Scripts/PrintLevelLeader $(MAKE_INDENT_LEVEL) && $(ECHO) "IPAM/Tools/TagStats $(call FUNCTION_CAPITALIZE_WORD,$@) {$(CONFIGURATION)}:"
+	@$(StroikaSourceRoot)/Build/Scripts/PrintLevelLeader $(MAKE_INDENT_LEVEL) && $(ECHO) "IPAM/Tools/TagStats $(call FUNCTION_CAPITALIZE_WORD,$@) {$(CONFIGURATION)}:"
 	@$(MAKE) --directory=Sources --silent $@
 
 
 format-code:
-	@$(StroikaRoot)Build/Scripts/FormatCode Sources *.h *.inl *.cpp
+	@$(StroikaSourceRoot)Build/Scripts/FormatCode Sources *.h *.inl *.cpp

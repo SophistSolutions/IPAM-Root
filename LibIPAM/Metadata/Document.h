@@ -11,7 +11,8 @@
 #include "Stroika/Foundation/Containers/Sequence.h"
 #include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/DataExchange/ObjectVariantMapper.h"
-#include "Stroika/Foundation/Time/DateTime.h"
+#include "Stroika/Foundation/Time/Date.h"
+#include "Stroika/Foundation/Time/OptionallyZonedDateTime.h"
 
 using namespace Stroika::Foundation;
 using Characters::String;
@@ -120,8 +121,11 @@ namespace IPAM::LibIPAM::Metadata {
     public:
         /**
          *  \brief d as date holds it: its local time, with its offset from UTC if d's time zone is known, else with none
+         *
+         *  Not a DateTime alone, which always has a time zone: DateTime::Parse reads text that names none in this machine's.
          */
-        static String FormatDate (const Time::DateTime& d);
+        static String FormatDate (const Time::OptionallyZonedDateTime& d);
+        static String FormatDate (const Time::Date& d); ///< \brief a date with no time of day ("1964-07-04")
 
     public:
         /**

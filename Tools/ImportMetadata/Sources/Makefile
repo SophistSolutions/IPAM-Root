@@ -1,13 +1,14 @@
 export TOP_ROOT	:=	$(abspath ../../../)/
-StroikaRoot		:=	$(TOP_ROOT)ThirdPartyComponents/Stroika/StroikaRoot/
+StroikaSourceRoot		:=	$(TOP_ROOT)ThirdPartyComponents/Stroika/StroikaRoot/
 SrcDir			:=	$(TOP_ROOT)Tools/ImportMetadata/Sources/
-ObjDir			:=	$(TOP_ROOT)IntermediateFiles/$(CONFIGURATION)/IPAM/Tools/ImportMetadata/
 
-include $(StroikaRoot)Build/Lib/Make/SharedMakeVariables-Default.mk
+include $(StroikaSourceRoot)Build/Lib/Make/SharedMakeVariables-Default.mk
 
-include $(StroikaRoot)Build/Lib/Make/SharedBuildRules-Default.mk
+ObjDir			:=	$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/IPAM/Tools/ImportMetadata/
 
-CXXFLAGS += -I"$(call FUNCTION_CONVERT_FILEPATH_TO_COMPILER_NATIVE,$(TOP_ROOT)IntermediateFiles/$(CONFIGURATION)/IPAM/Tools/ImportMetadata/)"
+include $(StroikaSourceRoot)Build/Lib/Make/SharedBuildRules-Default.mk
+
+CXXFLAGS += -I"$(call FUNCTION_CONVERT_FILEPATH_TO_COMPILER_NATIVE,$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/IPAM/Tools/ImportMetadata/)"
 
 
 CXXFLAGS += -I"$(call FUNCTION_CONVERT_FILEPATH_TO_COMPILER_NATIVE,$(TOP_ROOT))"
@@ -18,7 +19,7 @@ ifeq (VisualStudio.Net,$(findstring VisualStudio.Net,$(BuildPlatform)))
 LDFLAGS += psapi.lib
 endif
 
-TARGETEXEDir	:=	$(StroikaRoot)Builds/$(CONFIGURATION)/IPAM/Tools/ImportMetadata/
+TARGETEXEDir	:=	$(StroikaBuildsRoot)$(CONFIGURATION)/IPAM/Tools/ImportMetadata/
 TARGETEXE		:=	$(TARGETEXEDir)ImportMetadata${EXE_SUFFIX}
 
 
@@ -35,17 +36,17 @@ Objs	:=	\
 	$(ObjDir)ImageMetadataExtraction${OBJ_SUFFIX}\
 	$(ObjDir)Problem${OBJ_SUFFIX}\
 
-VERSION_FILE_IN:=$(TOP_ROOT)VERSION
-VERSION_FILE_OUT:=$(StroikaRoot)IntermediateFiles/$(CONFIGURATION)/IPAM/Tools/ImportMetadata/AppVersion.h
+VERSION_FILE_IN:=$(TOP_ROOT)APP_VERSION
+VERSION_FILE_OUT:=$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/IPAM/Tools/ImportMetadata/AppVersion.h
 $(VERSION_FILE_OUT):	$(VERSION_FILE_IN)
-	@mkdir -p $(StroikaRoot)IntermediateFiles/$(CONFIGURATION)/IPAM/Tools/ImportMetadata
-	@$(StroikaRoot)Build/Scripts/MakeVersionFile $(VERSION_FILE_IN) $(VERSION_FILE_OUT) AppCPlusPlusVersion kAppVersion
+	@mkdir -p $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/IPAM/Tools/ImportMetadata
+	@$(StroikaSourceRoot)Build/Scripts/MakeVersionFile $(VERSION_FILE_IN) $(VERSION_FILE_OUT) AppCPlusPlusVersion kAppVersion
 
 $(ObjDir)Main${OBJ_SUFFIX} $(ObjDir)Service${OBJ_SUFFIX}:		$(VERSION_FILE_OUT)
 
 
 all:
-	@$(StroikaRoot)/Build/Scripts/PrintLevelLeader $(MAKE_INDENT_LEVEL) && $(ECHO) "Building IPAM/Tools/ImportMetadata"
+	@$(StroikaSourceRoot)/Build/Scripts/PrintLevelLeader $(MAKE_INDENT_LEVEL) && $(ECHO) "Building IPAM/Tools/ImportMetadata"
 	@mkdir -p $(TARGETEXEDir)
 	@$(MAKE) --silent $(VERSION_FILE_OUT) MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
 	@for s in ${SubDirs}; do $(MAKE) --directory $${s} -s MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1)) all; done
@@ -54,10 +55,10 @@ all:
 
 Objs += $(SUBDIR_OBJS)
 
-$(TARGETEXE):	$(Objs) $(StroikaLibs) $(TOP_ROOT)Builds/$(CONFIGURATION)/libIPAM$(LIB_SUFFIX)
-	@$(StroikaRoot)Build/Scripts/PrintProgressLine $(MAKE_INDENT_LEVEL) "Linking `$(StroikaRoot)Build/Scripts/SubstituteBackVariables $@`" "... "
+$(TARGETEXE):	$(Objs) $(StroikaLibs) $(StroikaBuildsRoot)$(CONFIGURATION)/libIPAM$(LIB_SUFFIX)
+	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $(MAKE_INDENT_LEVEL) "Linking `$(StroikaSourceRoot)Build/Scripts/SubstituteBackVariables $@`" "... "
 	@if [ $(ECHO_BUILD_LINES) -eq 1 ]; then\
-	    $(StroikaRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) '$(call DEFAULT_LINK_LINE,$@,libIPAM exiv2,,${LDFLAGS})';\
+	    $(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) '$(call DEFAULT_LINK_LINE,$@,libIPAM exiv2,,${LDFLAGS})';\
 	fi
 	@$(call DEFAULT_LINK_LINE,$@,libIPAM exiv2,,${LDFLAGS})
 
