@@ -151,7 +151,7 @@ namespace {
         EXPECT_NEAR (Coordinate::GPSCoordStringToValue ("48,51,29.6N"sv), 48 + 51 / 60.0 + 29.6 / 3600, 1e-9);
         EXPECT_NEAR (Coordinate::GPSCoordStringToValue ("33,51,54S"sv), -(33 + 51 / 60.0 + 54 / 3600.0), 1e-9);
         // and nothing else: no direction (or a wrong one), no degrees, 60 minutes or seconds, text after it, nothing at all
-        for (const String& bad : {"40.6894"sv, "40,41.364"sv, "40,41.364X"sv, ",41.364N"sv, "40,60N"sv, "40,41,60N"sv, "40,41.364N "sv, ""sv}) {
+        for (const String bad : {"40.6894"sv, "40,41.364"sv, "40,41.364X"sv, ",41.364N"sv, "40,60N"sv, "40,41,60N"sv, "40,41.364N "sv, ""sv}) {
             EXPECT_THROW (Coordinate::GPSCoordStringToValue (bad), DataExchange::BadFormatException) << bad;
         }
     }
