@@ -36,14 +36,13 @@ ifeq ($(CONFIGURATION),)
 		$(MAKE) --no-print-directory --silent all CONFIGURATION=$$i MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1)) || exit $$?;\
 	done
 else
+	@# Stroika's libraries for the configuration - which applies it, writing its preset here (CMakeUserPresets.json) - then
+	@# IPAM, by that preset (CMakeLists.txt)
 	@$(MAKE) --directory=ThirdPartyComponents --no-print-directory all MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
 	@$(StroikaSourceRoot)/Build/Scripts/CheckValidConfiguration $(CONFIGURATION)
-	@#TODO DEBUG WHY THIS GENERATES  warning: jobserver unavailable: using -j1.  Add '+' to parent make rule.
-	@#MAKEFLAGS= works around the problem, but its probably not safe --LGP 2025-06-05
-	@MAKEFLAGS= $(MAKE) --directory=LibIPAM --no-print-directory MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1)) all
-	@$(MAKE) --directory=Tools --no-print-directory MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1)) all
-	@$(MAKE) --directory=Tests --no-print-directory MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1)) all
-	@$(MAKE) --directory=API-Server --no-print-directory MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1)) all
+	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "Building IPAM {$(CONFIGURATION)}:"
+	@$(StroikaCDResolvingSymbolicLinks) && $(StroikaFindCMake) && "$$cmake_" --preset $(CONFIGURATION)
+	@$(StroikaCDResolvingSymbolicLinks) && $(StroikaFindCMake) && $(StroikaFindJobs) && $(StroikaCMakeEnv) $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --build --preset $(CONFIGURATION)
 endif
 
 
@@ -119,8 +118,9 @@ apply-configurations-to-vscode:
 list-configurations list-configuration-tags apply-configuration apply-configurations-if-needed reconfigure:
 	@$(MAKE) --directory $(StroikaSourceRoot) --silent CONFIGURATION_TAGS="$(CONFIGURATION_TAGS)" $@
 
-# each configuration applied - IPAM's default configurations made first, if there are none: what it implies written
-# (its toolchain file, VS Code's settings)
+# each configuration applied - IPAM's default configurations made first, if there are none: what it implies written - its
+# CMake preset (CMakeUserPresets.json, which Visual Studio's File > Open > Folder lists) and VS Code's settings. Run it
+# before opening an IDE
 apply-configurations:	$(StroikaIntermediateFilesRoot)ASSURE_DEFAULT_CONFIGURATIONS_BUILT
 	@$(MAKE) --directory $(StroikaSourceRoot) --silent CONFIGURATION_TAGS="$(CONFIGURATION_TAGS)" $@
 
@@ -145,10 +145,8 @@ ifeq ($(CONFIGURATION_TAGS),)
 		$(StroikaClobberIntermediateFiles); rm -rf $(StroikaBuildsRoot)*;\
 	fi
 	@if [ "$@" = "clean" ] ; then \
-		rm -rf $(StroikaIntermediateFilesRoot)*/IPAM*;\
+		rm -rf $(StroikaIntermediateFilesRoot)*/CMake/App;\
 	fi
-	@# with no config specified, IPAM NYI make clean/clobber (and not needed)
-	@#$(MAKE) --silent --directory IPAM $@ MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1));
 	@$(MAKE) --silent --directory ThirdPartyComponents $@ MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1));
 else
 	@for i in $(APPLY_CONFIGS) ; do\
@@ -157,19 +155,20 @@ else
 endif
 else
 	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $(MAKE_INDENT_LEVEL) "IPAM $(call FUNCTION_CAPITALIZE_WORD,$@) {$(CONFIGURATION)}:"
-	@$(MAKE) --directory LibIPAM --no-print-directory $@ MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
-	@$(MAKE) --directory API-Server --no-print-directory $@ MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
-	@$(MAKE) --directory Tools --no-print-directory $@ MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
+	@# IPAM's CMake build (its preset's build directory), then Stroika's
+	@rm -rf $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/CMake/App
 	@$(MAKE) --directory ThirdPartyComponents --no-print-directory $@ MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
 endif
 
+# the tests as last built (make all) - each one's whole output, and failing if any failed
 run-tests:
 ifeq ($(CONFIGURATION),)
 	@for i in `$(StroikaSourceRoot)Build/Scripts/GetConfigurations --config-tags "$(CONFIGURATION_TAGS)" --all-default` ; do\
 		$(MAKE) --no-print-directory run-tests CONFIGURATION=$$i MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1)) || exit $$?;\
 	done
 else
-	@$(MAKE) --directory Tests --no-print-directory run-tests MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
+	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $(MAKE_INDENT_LEVEL) "Running IPAM's tests {$(CONFIGURATION)}:"
+	@$(StroikaCDResolvingSymbolicLinks) && $(StroikaFindCMake) && "$$ctest_" --preset $(CONFIGURATION) --verbose --no-tests=error
 endif
 
 update-submodules:
@@ -182,7 +181,6 @@ latest-submodules:
 	@(cd $(StroikaSourceRoot) && git checkout $(STROIKA_COMMIT) --quiet && git pull --quiet)
 
 format-code:
-	@$(MAKE) --directory=LibIPAM --no-print-directory format-code
-	@$(MAKE) --directory=API-Server --no-print-directory format-code
-	@$(MAKE) --directory=Tools --no-print-directory format-code
-	@$(MAKE) --directory=Tests --no-print-directory format-code
+	@for d in API-Server LibIPAM Tests Tools ; do\
+		$(StroikaSourceRoot)Build/Scripts/FormatCode $$d '*.h' '*.inl' '*.cpp' || exit $$?;\
+	done

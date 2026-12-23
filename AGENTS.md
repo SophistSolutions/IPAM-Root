@@ -44,11 +44,11 @@ release notes in `Release-Notes.md`.
 - `Tools/TagStats/` - reads ImportMetadata's `DocumentMetaData.json` and writes JSON: for each tag, its photos and how
   often each other tag is with it. Arguments: `-i FILE` (the `DocumentMetaData.json`), `-o FILE`; `--help` lists them.
 - `API-Server/` - a stub `main` that does nothing yet.
-- `Tests/` - the tests, googletest, one program per directory, named in `Tests/Makefile`'s `Tests`: `Geolocation`
+- `Tests/` - the tests, googletest, one program per directory: `Geolocation`
   (`LibIPAM/Common/Geolocation`), `Metadata` (`Metadata::Document`'s JSON: a round trip, and reading a file in today's
   format) and `ImportMetadataTool` (runs the built ImportMetadata on a collection it makes in a temporary directory -
   JPEGs written with Exiv2, and a digiKam database with the tables ImportMetadata reads - and checks what it writes). A
-  new one copies `Metadata`'s Makefiles, and goes in `Tests` and `.vscode/launch.json`'s list.
+  new one copies `Metadata`'s `CMakeLists.txt`, and goes in the top `CMakeLists.txt` and `.vscode/launch.json`'s list.
 - `ThirdPartyComponents/` - Stroika (git submodule, at `StroikaRoot`), plus `expat` and `Exiv2`, which only
   ImportMetadata links.
 - `Workspaces/` - the VS Code workspace.
@@ -73,36 +73,34 @@ Stroika's build section applies. The IPAM-specific parts:
   Release-Logging and x86/x86_64 variants (Debug and Release are not built by default - name them); on Linux and macOS
   Debug and Release, with the default compiler. All get `--ATLMFC no`. IPAM takes Stroika's configure defaults
   (compiler, C++ standard, ...) - a flag here needs an IPAM reason (LGP, 2026-10-23).
-- `make CONFIGURATION=Debug all -j8` builds, in order: the Stroika libraries (by Stroika's CMake build), expat, Exiv2,
-  `LibIPAM`, `Tools`, `Tests`, `API-Server`. `make all` alone builds every default configuration - slow.
+- `make CONFIGURATION=Debug all -j8` builds the Stroika libraries, by Stroika's CMake build, then IPAM, by its own: one
+  CMake project (the top `CMakeLists.txt`, laid out as a new Skel app's), with the configuration's preset
+  (`CMakeUserPresets.json`, which Stroika writes as it applies the configuration - `make apply-configurations`). So once
+  Stroika's libraries are built, `cmake --build --preset Debug`, with a `--target ImportMetadata` if you like, builds IPAM
+  as make does, and an IDE that opens the folder (Visual Studio, VS Code's CMake Tools) sees every program. `make all`
+  alone builds every default configuration - slow.
 - Output: `Builds/<CONFIG>/libIPAM.lib` and `Builds/<CONFIG>/IPAM/<project path>/<name>.exe` (eg
-  `Builds/Debug/IPAM/Tools/ImportMetadata/ImportMetadata.exe`); objects under `IntermediateFiles/<CONFIG>/IPAM/`.
-- **A header edit rebuilds nothing in IPAM** (unlike Stroika's own build). After editing an IPAM `.h`/`.inl`,
-  `rm -rf IntermediateFiles/<CONFIG>/IPAM` before trusting a build. After moving the Stroika submodule, see "Upgrading
+  `Builds/Debug/IPAM/Tools/ImportMetadata/ImportMetadata.exe`); objects under `IntermediateFiles/<CONFIG>/CMake/App/`.
+- A header edit rebuilds what includes it (CMake tracks them). After moving the Stroika submodule, see "Upgrading
   Stroika".
-- A new `.cpp` is listed by hand: in its directory's Makefile `Objs` (a new `LibIPAM` directory also in `SubDirs` in
-  `LibIPAM/Makefile`).
-- The executables link libIPAM through `Builds/<CONFIG>/lib/pkgconfig/libIPAM.pc`, which `LibIPAM/Makefile` writes:
-  named as `DEFAULT_LINK_LINE`'s 2nd argument, it goes ahead of Stroika's libraries, as GNU ld needs. A library passed in
-  the 4th argument (`LDFLAGS`) comes after them - fine with MSVC, undefined references on Linux. So libraries go in the
-  2nd argument by their `.pc` names - ImportMetadata's is `libIPAM exiv2` (`exiv2.pc` brings expat and zlib) - and
-  `LDFLAGS` keeps only system libraries a `.pc` misses (ImportMetadata's `psapi.lib`).
-- expat and Exiv2: each Makefile pins `VERSION`, and names the page to check for newer releases. The zip is cached in
-  `ThirdPartyComponents/Origs-Cache/`, then extracted and patched (`Patches/`) into
-  `IntermediateFiles/<CONFIG>/ThirdPartyComponents/<name>/`, built with cmake, and installed into
-  `Builds/<CONFIG>/{include,lib}`. The logs are in that directory: `CONFIGURE-OUT.txt`, `BUILD-OUT.txt`, `INSTALL.OUT`,
-  `PATCHING.OUT`. Once its library exists, nothing rebuilds it - not a new `VERSION`, not a new patch: run
-  `make CONFIGURATION=X clobber` in `ThirdPartyComponents/<name>` first (and in `Exiv2` after a new expat). Exiv2 builds
-  against expat and Stroika's zlib, and all three must agree on the MSVC runtime and library names - the comments in
-  `Exiv2/Makefile` say how.
+- Each program's directory has a `CMakeLists.txt`, one call of `IPAMProgram` (defined in the top one): a new `.cpp` is
+  listed there by hand, or for libIPAM in `LibIPAM/CMakeLists.txt`. Linking `libIPAM` brings Stroika; `exiv2` brings expat
+  and zlib.
+- expat and Exiv2: each one's `CMakeLists.txt`, in `ThirdPartyComponents/<name>/`, pins its version and its archive's
+  SHA-256, and names the page to check for newer releases. IPAM's build downloads the zip (kept in
+  `ThirdPartyComponents/Origs-Cache/`), extracts it into `IntermediateFiles/<CONFIG>/CMake/App/ThirdPartyComponents/<name>/`,
+  patches it (`Patches/`), builds it with the configuration's toolchain file, and installs it into
+  `Builds/<CONFIG>/{include,lib}` - again whenever its version, a patch or an argument changes. The logs, one per step, are
+  in `IntermediateFiles/<CONFIG>/ThirdPartyComponents/<name>/`. Exiv2 builds against expat and Stroika's zlib, and all three
+  must agree on the MSVC runtime and library names - the comments in the `CMakeLists.txt`s say how.
 - Formatting: `make format-code` (Stroika's clang-format rules; `.clang-format` is a link to Stroika's).
 
 ## Run and check
 
 - A check is the build (with its warnings, as in Stroika), then the tests, `Builds/<CONFIG>/IPAM/Tests/<name>/<name>`
   (`.exe` on Windows): count each one's `[  PASSED  ]` line as Stroika's AGENTS.md says. `make CONFIGURATION=X
-  run-tests` runs them all, and fails if any failed - with no `CONFIGURATION=`, each default configuration's in turn.
-  Unlike Stroika's, it builds nothing.
+  run-tests` runs them all (with ctest), and fails if any failed - with no `CONFIGURATION=`, each default configuration's in
+  turn. Unlike Stroika's, it builds nothing. One alone: `ctest --preset <CONFIG> -R Geolocation`.
 - ImportMetadata on a real photo collection (and digiKam database), and TagStats on what it writes, need data only
   LGP and Sterling have; `Tests/ImportMetadataTool` runs ImportMetadata on a small one. Say what you ran, and what you
   could not.
@@ -121,9 +119,9 @@ The submodule follows Stroika's releases (`v3-Release`), or `v3-Dev` between the
    `STROIKA_COMMIT=v3-Dev`, or a tag, for another).
 3. Read Stroika's `Release-Notes.md`, "Upgrade Notes (X to Y)", for every release passed; `git grep` IPAM for each note.
 4. Compare IPAM's Skel-derived files with Stroika's `Build/Shared/Skel-Templates/` (`Common/` and `Basic/`): the top
-   `Makefile`, `ThirdPartyComponents/Makefile` and `ThirdPartyComponents/Stroika/Makefile`, `.vscode/`, `Workspaces/`,
-   and each project's `Makefile` and `Sources/Makefile` (from `Basic/MyApp/`). IPAM's copies carry its own changes
-   (several projects, the expat/Exiv2 link lines, its configure flags): merge, do not copy.
+   `Makefile` and `CMakeLists.txt`, `ThirdPartyComponents/Makefile` and `ThirdPartyComponents/Stroika/Makefile`, `.vscode/`
+   and `Workspaces/`. IPAM's copies carry its own changes (several programs, expat and Exiv2, its configure flags): merge, do
+   not copy.
 5. Check `ThirdPartyComponents/expat` and `Exiv2` against Stroika's own cmake-built components
    (`ThirdPartyComponents/StroikaThirdPartyComponent.cmake`, `ThirdPartyComponents/libxml2/`) and its zlib library names -
    Stroika changes have broken them before (a stale zlib library name, 2c7ee80).

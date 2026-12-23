@@ -1,5 +1,6 @@
 Builds
 IntermediateFiles
+CMakeUserPresets.json
 ConfigurationFiles
 .project
 .config.json

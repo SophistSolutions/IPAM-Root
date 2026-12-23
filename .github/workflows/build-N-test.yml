@@ -88,13 +88,12 @@ jobs:
         shell: bash
         run: |
           make run-tests 2>&1 | tee /tmp/run-tests.log
-          grep -q '^\[  PASSED  \]' /tmp/run-tests.log
+          grep -q '\[  PASSED  \]' /tmp/run-tests.log
       - name: Collect logs
         if: failure()
         run: |
           mkdir -p /tmp/logs
-          cp --parents IntermediateFiles/${CONFIGURATION}/ThirdPartyComponents/*/*-OUT.txt /tmp/logs/ 2>/dev/null || :
-          cp --parents IntermediateFiles/${CONFIGURATION}/ThirdPartyComponents/*/*.OUT /tmp/logs/ 2>/dev/null || :
+          cp --parents IntermediateFiles/${CONFIGURATION}/ThirdPartyComponents/*/*.log /tmp/logs/ 2>/dev/null || :
           cp --parents IntermediateFiles/${CONFIGURATION}/ThirdPartyComponents/*/BuildRecipeLog.txt /tmp/logs/ 2>/dev/null || :
       - name: Upload logs
         if: failure()
@@ -176,7 +175,7 @@ jobs:
       - name: Run tests
         run: |
           docker exec --workdir ${IPAM_TOP_ROOT} --env CONFIGURATION buildContainer make run-tests 2>&1 | tee "${RUNNER_TEMP}/run-tests.log"
-          grep -q '^\[  PASSED  \]' "${RUNNER_TEMP}/run-tests.log"
+          grep -q '\[  PASSED  \]' "${RUNNER_TEMP}/run-tests.log"
       - name: Stop build container
         if: always()
         run: docker stop buildContainer
@@ -187,6 +186,5 @@ jobs:
           name: Logs (${{ matrix.displayTargetName }})
           if-no-files-found: ignore
           path: |
-            IntermediateFiles/${{ matrix.config_name }}/ThirdPartyComponents/*/*-OUT.txt
-            IntermediateFiles/${{ matrix.config_name }}/ThirdPartyComponents/*/*.OUT
+            IntermediateFiles/${{ matrix.config_name }}/ThirdPartyComponents/*/*.log
             IntermediateFiles/${{ matrix.config_name }}/ThirdPartyComponents/*/BuildRecipeLog.txt
