@@ -165,9 +165,12 @@ jobs:
       # can go before the rest is built
       - name: Make Stroika's third-party components
         run: docker exec --workdir ${STROIKA_TOP_ROOT} --env MAKEFLAGS --env CONFIGURATION buildContainer make third-party-components
+      # PATH works around a Stroika bug (https://github.com/SophistSolutions/Stroika/issues/1385) - drop it once IPAM's
+      # Stroika has the fix: this image's PATH has Windows' own directories first, so the find that Stroika's make clean runs
+      # is Windows' find.exe, and fails ("FIND: Parameter format not correct")
       - name: Save space
         run: |
-          docker exec --workdir ${STROIKA_TOP_ROOT} --env CONFIGURATION buildContainer make --silent clean
+          docker exec --workdir ${STROIKA_TOP_ROOT} --env CONFIGURATION buildContainer sh -c 'PATH=/usr/bin:$PATH make --silent clean'
           docker exec buildContainer df -h
       - name: Make all
         run: docker exec --workdir ${IPAM_TOP_ROOT} --env MAKEFLAGS --env CONFIGURATION buildContainer make all

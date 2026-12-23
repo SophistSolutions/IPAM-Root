@@ -17,6 +17,11 @@ as they are done.
   Once a Stroika upgrade brings it, write the schema (`Documentation/Schemas/DocumentMetaData.schema.json`, say), and have
   `Tests/Metadata` check its saved-format text, and a file it has just written, against it.
 
+- **CI's Windows "Save space" step sets PATH - waits on Stroika
+  [#1385](https://github.com/SophistSolutions/Stroika/issues/1385)** (in its 3.0d27 milestone): `make clean` runs `find`,
+  which is Windows' own `find.exe` where Windows' directories come first in PATH, as in the build images. Once a Stroika
+  upgrade brings the fix, call `make --silent clean` directly again (`.github/workflows/build-N-test.yml`).
+
 ## Watching
 
 Not work items: checks an agent runs (how often), raising with LGP only what one finds.
