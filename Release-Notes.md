@@ -7,6 +7,64 @@ These release notes are a summary of major user-impactful changes - especially t
 ## History
 
 
+### 1.0d2 {2026-12-28} {[commits](../../commits/1.0d2), [diff](../../compare/1.0d1...1.0d2)}
+
+#### TLDR
+
+- On Stroika 3.0d26, and built with CMake, as Stroika now is: Visual Studio and VS Code open IPAM's folder directly, and its Visual Studio project files are gone
+- Two of 1.0d1's known limits are fixed: on Windows, a digiKam database whose path is not ASCII now opens; on Linux, arguments that are not ASCII now work
+- ImportMetadata keeps a date's fraction of a second
+- The design no longer uses IPFS: IPAM will name its objects by their hash, and look for them at URLs (`Documentation/ReadMe.md`, "Storage"). None of that is written yet
+
+#### Upgrade Notes
+
+- Building IPAM (using its tools needs nothing new)
+  - CMake 3.26 or later, and Conan 2, are now required: Stroika's `Documentation/Installing-Required-Tools.md` says how to install them. IPAM's docker images (`ipam-ubuntu-2604`, `ipam-windows-vs2k26`) have both
+  - Start from a fresh clone, or run `make distclean` in the old tree before updating it. Then make the build root, once - `ThirdPartyComponents/Stroika/StroikaRoot/Build/Scripts/MakeBuildRoot`, in place of `make build-root` - and build with `make all` as before
+  - In Visual Studio, use File > Open > Folder, in place of `IPAM.sln`; run `make apply-configurations` first, or it lists no configurations
+- ImportMetadata
+  - A date in its JSON can now have a fraction of a second (`1964-07-04T14:30:00.250`), so a program that reads it has to accept one
+  - `--help` together with a bad argument is now an error (it printed the help, and succeeded). The same is true of TagStats
+
+#### Change Details
+
+- ImportMetadata
+  - Windows: `-d` opens a digiKam database at any path ([Stroika issue 1265](https://github.com/SophistSolutions/Stroika/issues/1265))
+  - Linux: arguments that are not ASCII work, in TagStats too ([Stroika issue 1266](https://github.com/SophistSolutions/Stroika/issues/1266))
+  - A date's fraction of a second, in XMP or digiKam, is kept; whether two dates are the same is still decided to the second
+- LibIPAM
+  - `Metadata::Document::FormatDate` takes an `OptionallyZonedDateTime`, or a `Date` alone, in place of a `DateTime` - which in Stroika 3.0d26 always has a time zone
+- Build System
+  - Stroika 3.0d26 (was 3.0d25)
+  - One CMake project, in place of a Makefile in each directory. `make all`, `run-tests` and `clean` work as before; `cmake --build --preset Debug` works too
+  - A header edit now rebuilds what includes it
+  - expat (2.8.2) and Exiv2 (0.28.9, still patched on Windows) are the same versions, but their downloads are now checked by SHA-256, and each is built again when its version, a patch or an argument changes
+  - `VERSION` is now `APP_VERSION`
+  - The docker images are rebuilt on Stroika 3.0d26's
+- Tests: `ImportMetadataTool`'s test of arguments that are not ASCII now runs on Linux as well as Windows, and covers the digiKam database's path; new cases for a date with no time of day, and for a digiKam date that differs from its photo's only by a fraction of a second
+- Documentation: the design's storage without IPFS, why, and the questions still open (`Documentation/ReadMe.md`)
+- Known limits
+  - A video is listed with none of its own metadata ([issue 11](https://github.com/SophistSolutions/IPAM-Root/issues/11))
+
+#### Release-Validation
+
+- Compilers Tested/Supported
+  - g++ 15.2 (Ubuntu 26.04's default)
+  - MSVC 19.52 (Visual Studio 2026)
+- OS/Platforms Tested/Supported
+  - Windows 11 version 25H2 (build 26200) - Protagoras (laptop): Debug and Release
+  - Windows, in IPAM's build image (docker, GitHub Actions): Debug and Release
+  - Ubuntu 26.04, in IPAM's build image (docker, GitHub Actions): Debug and Release
+- Built with Stroika 3.0d26
+- Build Systems
+  - [GitHub Actions](https://github.com/SophistSolutions/IPAM-Root/actions)
+- Not yet validated
+  - ImportMetadata and TagStats on a real photo collection and digiKam database
+  - Opening IPAM's folder in Visual Studio or VS Code
+
+----------------------------
+
+
 ### 1.0d1 {2026-11-02} {[commits](../../commits/1.0d1)}
 
 #### TLDR
