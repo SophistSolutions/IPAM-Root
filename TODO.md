@@ -13,7 +13,7 @@ as they are done.
   only, and `Tests/ImportMetadataTool` fails on a version without a fix.
 
 - **A JSON Schema for `DocumentMetaData.json` - waits on Stroika
-  [#1140](https://github.com/SophistSolutions/Stroika/issues/1140)** (JSON Schema validation, in its 3.0d26 milestone).
+  [#1140](https://github.com/SophistSolutions/Stroika/issues/1140)** (JSON Schema validation, in its 3.0d27 milestone).
   Once a Stroika upgrade brings it, write the schema (`Documentation/Schemas/DocumentMetaData.schema.json`, say), and have
   `Tests/Metadata` check its saved-format text, and a file it has just written, against it.
 
