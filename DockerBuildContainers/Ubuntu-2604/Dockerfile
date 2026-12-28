@@ -5,8 +5,8 @@ FROM ${BASE_IMAGE}
 # anytime running apt-get intall, good idea to make sure packages downloaded up to date
 RUN apt-get update && apt-get upgrade -y
 
-# the distro's default g++ - what the top Makefile's configurations use. Tools IPAM needs beyond Stroika's (eg for
-# IPFS) get installed here too.
+# the distro's default g++ - what the top Makefile's configurations use. Tools IPAM needs beyond Stroika's
+# get installed here too.
 RUN apt-get install -y g++
 
 RUN rm -f /Getting-Started-With-Stroika.md

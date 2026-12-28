@@ -17,16 +17,28 @@ separately from the document itself (a requirement for most non-image files, and
 ## Inspiration/Use case II
 
 Managing health/medical records is an analagous application (see HealthFrame). In that realm, you have a variety of marginally compatible systems and langauges. It is helpful to preserve all original documents, and reference them. It is helpful to be able to share
-summaries that are locked/secured differently. Much of the IPFS design (see below) can be the done in similar fashion.
+summaries that are locked/secured differently. Much of the design below can be done in similar fashion.
 
 ## Technology
 
-Leverage IPFS. Use this to publish/store any content. Leverage its ability to create names (IPNS) to
-handle the publishing/sharing.
+Everything IPAM stores is an **object**, named by the hash of its bytes: its **ID**. (IPFS does the same, and calls it a
+CID.) Objects are kept at **locations**, which are URLs. The ID says what an object is; a URL is only a hint at where to find
+it. IPAM checks whatever a location returns against the ID, so nobody running a location can pass off something else.
+
+"Storage", below, has the details, and why this replaced our first plan, IPFS.
+
 ** something about rollups (ala blockchain) here or below?? **
 
 ### ** Terminology **
 
+- Object
+  - some bytes, stored under their ID, that never change: e.g. a photo, a thumbnail, one version of a document
+- ID
+  - the hash of an object's bytes, so the same bytes have the same ID everywhere
+- Location
+  - where to look: a URL where objects are kept, e.g. a folder on a disk, a home server, a web site
+- Starting point
+  - what to look at: a name, e.g. an album or a person's collection, whose latest version leads to everything in it
 - File
   here FILE refers to what the person originally adds to the system, NOT an IPAM document
 - Document
@@ -108,15 +120,18 @@ user assignable 'thumbnail'
 
 #### VERSIONING
 
-Each version of a file has a CID. Each GENERIC-FILE has a NAME (strong name), whcih conists of a CURRENT VERSION
-and BASED-ON version.
+Each version of a file has an ID (the hash of its bytes). Each GENERIC-FILE has a NAME (strong name), which consists of a
+CURRENT VERSION and BASED-ON version.
 
 This way, you can always trace back and undo
 
 #### SECTIONS
 
-Each section of a file can optionally be ENCRYPTED. This way - ALL data is PUBLICLY available. What you use
+Each section of a file can optionally be ENCRYPTED. This way a location need not be trusted, or even private. What you use
 to control access is management of KEYS (NOT WORKED OUT HOW TO HANDLE THIS).
+
+But whoever can reach a location can keep a copy of what is there, so a leaked key cannot be taken back. Anything
+sensitive (e.g. health records) should be encrypted, and also kept where few can reach it.
 
 It would be NICE if there was a way for keys to expire (technically not fully possible, but maybe pragmatically possible - like
 with DRM).
@@ -128,7 +143,7 @@ It will have ZERO data storage for system of record. But will store database IND
 
 In this way, it can always RECONSTRUCT and load balance requests.
 
-The API-Server is what talks to IPFS nodes.
+The API-Server is what reads and writes locations.
 
 #### AGENTS
 
@@ -161,24 +176,99 @@ BASED on a common document, its not to be treated as such for updates/future mer
 using a differnt name than BasedOn?
 
 
-### Tie in to IPFS
+## Storage
 
-Each document-instance will be stored as an IPFS document.
-(so has a corresponding CID).
+How IPAM keeps and finds everything it stores (planned: none of this is written yet).
 
-TBD - we will use IPNS to track some sort of notion of lastest version for each 'document'.
+### Objects and IDs
 
-Each document containss a BASED_ON field whose value is in IPFS CID.
+- An object is some bytes that never change: a photo, a thumbnail, an encrypted section, one version of a document.
+- Its ID is the hash of those bytes. So a copy from anywhere can be checked, a damaged one replaced from another, and two
+  collections merged by taking every object from both.
+- Links between objects hold IDs only, never URLs. An object cannot change without changing its ID, so a URL inside one
+  would go stale for good.
+- An encrypted object's ID is the hash of the encrypted bytes, so anyone can copy and check it without being able to read it.
 
-API-Server will maintain local cache/database of indexed info for documents (indexed metadata) for queries.
+### Locations
 
-API-Server will monitor/poll changes in content from IPFS to keep its indexes up to date.
+A location is a base URL where objects are kept: a folder on a disk (`file:`), a home server, a web site, an S3 bucket. It
+holds plain files (the names here are a sketch, not settled):
 
-Most apps wil NOT communiate with IPFS directly, but with API-Server to get or upload data/images/galleries/queries etc.
-The API-Server does NO image storage EXCEPT in its role as a CACHE (and maybe configuraiton/control information).
+~~~
+objects/3f/3fa9c1...          an object, by its ID
+index                         the IDs of the objects here, as a web server will not list its files
+latest/<owner>-<machine>      signed by its owner: for each of their names, the ID of its latest version
+locations                     other locations known here
+~~~
 
-Each SECTION MAYBE also be implemented as an IPFS document, having its own CID. The reason for this is to make
-ACTUAL document instances small, and able to retain/re-use large sections/chunks just by pointer.
+As they are only files, anything that copies files can copy a location (Syncthing, rsync, a USB disk), and what is not
+encrypted can be read without IPAM.
 
-Also - since sections can (and typically will be) encrypted, the API-Server can store in its cache database decryped 
+### Finding things
+
+There are two ways to find pictures:
+- **Everything at a location**: read its `index`.
+- **From a starting point**, such as Sterling's albums: get the ID of its latest version, and follow the IDs in it, to
+  documents, their sections, and earlier versions.
+
+To get an object, IPAM tries the locations it knows, then the locations those list, and so on. If none has it, it is lost.
+IPFS could search its whole network with no hint where to look; giving that up is acceptable because we make copies on
+purpose (Copying, below).
+
+A starting point is a name, not an ID, because following an ID leads only to that version and older ones. A hash cannot show
+that a version is the latest, so the owner signs the list that says so. Each machine writes only its own list, so no two
+overwrite each other. If two lists give versions of which neither is based on the other, both stand until someone merges
+them ("Merging two Versioned-Document-Instance", above).
+
+### Copying
+
+**When someone shares an album with you, IPAM copies its objects to your own location, by default** (decided 2026-12-25).
+That keeps the photos alive when someone's server goes away: everyone who shares an album is a backup of it. It also means:
+- Sharing cannot be taken back. You can stop sharing new photos, not recall those already copied.
+- Deleting has to be recorded, like a new version, or a deleted photo comes back from the next copy that still has it.
+- It takes disk space, so there has to be a way to turn it off (e.g. for a very large album).
+
+### How documents are stored
+
+Each document-instance is stored as an object, so it has an ID. Each has a BASED_ON field, whose value is the ID of the
+version (or versions) it came from.
+
+Each SECTION MAYBE also is an object, with its own ID. The reason for this is to make ACTUAL document instances small, and
+able to retain/re-use large sections/chunks just by pointer.
+
+API-Server will maintain local cache/database of indexed info for documents (indexed metadata) for queries. It will
+monitor/poll the locations it knows for changes, to keep its indexes up to date.
+
+Most apps will NOT read locations directly, but use the API-Server to get or upload data/images/galleries/queries etc.
+The API-Server does NO image storage EXCEPT in its role as a CACHE (and maybe configuration/control information).
+
+Also - since sections can (and typically will be) encrypted, the API-Server can store in its cache database decrypted
 copies of this section information (be it thumbnails, or indexed sets of tags, or whatever).
+
+### Why not IPFS
+
+IPAM was first designed on [IPFS](https://ipfs.tech/), and keeps its best idea, naming things by their hash. In December 2026
+we dropped the rest:
+- IPFS names files, but does not store them: someone still has to run a machine that keeps them. So it did not solve the
+  hard part.
+- Its future is doubtful. The team that maintained most of it lost its funding, and
+  [stopped on September 30, 2026](https://cointelegraph.com/news/shipyard-winds-down-ipfs-protocol-labs-funding); a few people
+  [maintain it now](https://blog.ipfs.tech/2026-11-inside-the-ipfs-stack/).
+- Its network is public: whatever is put there, even encrypted, can be copied by anyone and kept forever.
+
+Any means of copying objects can be added later without changing the rest. [iroh](https://iroh.computer/) (direct, encrypted
+connections between devices) is worth another look once its file transfer is ready for production.
+[Perkeep](https://github.com/perkeep/perkeep) and [Peergos](https://github.com/Peergos/Peergos) are built on similar ideas,
+and worth studying before we write this.
+
+## Open questions
+
+- Who is IPAM for first: Sterling's own collection, both families, or strangers? And what will it do for them that Google
+  Photos, Immich or digiKam does not? (Perhaps: tags and history that outlive any one app or company.)
+- Keys: who holds them, how one is given to a person or a group, and what happens when one is lost or leaked.
+- Signing: what identifies an owner, and how others learn to trust it.
+- Can a location be shared with some people and not others, or is encryption the only control?
+- The same photo encrypted by two people has two IDs. To see that it is the same one, does each document also keep the hash of
+  the original file, in an encrypted section?
+- The form of an ID: SHA-256, probably, with the algorithm named in the ID so that it can change.
+- How to show an album to someone who does not have IPAM (a link they can open).

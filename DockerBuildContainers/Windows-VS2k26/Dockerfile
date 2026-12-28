@@ -4,7 +4,7 @@ FROM ${BASE_IMAGE}
 
 SHELL ["cmd", "/S", "/C"]
 
-# Tools IPAM needs beyond Stroika's (eg for IPFS) get installed here.
+# Tools IPAM needs beyond Stroika's get installed here.
 
 ## hardwired location from sophistsolutionsinc/stroika-buildvm-windows-msys-vs2k26 dockerfile - find better way to compute!
 RUN rm -f c:/msys64/home/Getting-Started-With-Stroika.md

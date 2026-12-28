@@ -14,11 +14,11 @@ disagree, this one wins.
 
 ## What this is
 
-IPAM, the "Interplanetary Album Manager": tools to organize photo albums (and other documents) and share them over IPFS
-without handing control to a third party. It is early-stage. `Documentation/ReadMe.md` is the design (documents,
-versions, sections, tags, an API-Server that talks to IPFS), and most of it is not written yet: there is no IPFS code.
-What works today is scraping photo metadata. Version in `APP_VERSION`; work on `v1-Dev`, each release on `v1-Release`;
-release notes in `Release-Notes.md`.
+IPAM, the "Interplanetary Album Manager": tools to organize photo albums (and other documents) and share them without
+handing control to a third party. It is early-stage. `Documentation/ReadMe.md` is the design: documents, versions, sections,
+tags, and storage - objects named by the hash of their bytes, found at locations (URLs), as the first plan, IPFS, was dropped
+in December 2026. Most of it is not written yet: there is no storage code. What works today is scraping photo metadata.
+Version in `APP_VERSION`; work on `v1-Dev`, each release on `v1-Release`; release notes in `Release-Notes.md`.
 
 ## Layout
 
