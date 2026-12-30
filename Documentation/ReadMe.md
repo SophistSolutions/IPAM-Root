@@ -11,18 +11,19 @@ We want to integrate with existing photo album tools, be able to skim data from 
 on the organizaiton that already exists, and persist that in a way that we can share bundles of photos
 with whomever we choose.
 
-IPAM itself will not alter the underlying document in any fashion. Changes to the metadata will be stored
-separately from the document itself (a requirement for most non-image files, and a choice for image files).
+IPAM itself will not alter the underlying file in any fashion. Changes to the metadata will be stored
+separately from the file itself (a requirement for most non-image files, and a choice for image files).
 
 ## Inspiration/Use case II
 
-Managing health/medical records is an analagous application (see HealthFrame). In that realm, you have a variety of marginally compatible systems and langauges. It is helpful to preserve all original documents, and reference them. It is helpful to be able to share
+Managing health/medical records is an analagous application (see HealthFrame). In that realm, you have a variety of marginally compatible systems and langauges. It is helpful to preserve all original files, and reference them. It is helpful to be able to share
 summaries that are locked/secured differently. Much of the design below can be done in similar fashion.
 
 ## Technology
 
-Everything IPAM stores is an **object**: some bytes that never change (objects are **immutable**), named by their hash,
-which is the object's **ID**. (IPFS does the same, and calls it a CID.)
+What IPAM keeps and shares is **objects**: some bytes that never change (objects are **immutable**), named by their hash,
+which is the object's **ID**. (IPFS does the same, and calls it a CID.) The one exception is the numbered change files,
+which say what is new ("Layout of a shared root", below).
 
 An object may be held by several **peers**: IPAM servers, your own and other people's. As with a web address, a peer may
 be unreachable, for a while or for good, so an object may be too. The ID says what an object is; which peer has it is only
@@ -41,6 +42,8 @@ out: "Documents and rollup", below.
   - the hash of an object's bytes, so the same bytes have the same ID everywhere
 - Peer
   - an IPAM server: it holds the storage its owner publishes, and shares it with the servers invited to connect
+- Shared root
+  - the folder, or S3 bucket, that holds what a server publishes ("Layout of a shared root", below)
 - Pinning service
   - an optional peer, always on, that keeps what people pay it to keep
 - Starting point
@@ -63,7 +66,6 @@ out: "Documents and rollup", below.
   - Metadata
     E.G.
     - Thumbnails (@todo could lump as part of metadata)
-    - Version information
     - Tags
 
   Each section maybe separately permissioned, and encoded.
@@ -111,31 +113,30 @@ out: "Documents and rollup", below.
 
 ### Document model
 
-- Aliases for Document: File
-
 This is where the secret sauce lies (and abstraction here is why this will also work for medical records, or
 nearly any other kind of data).
 
 Define abstract schemas with mechanisms for tagging, FILEs (assocating extensible named attribtutes).
 
-Some permissions mechanism (I forget the details - to the extent to which I had worked them out).
+Permissions are by who holds which keys ("SECTIONS", below).
 
-** Document details **
-physical file on a file system
-associated metadata
-'creator' assignable permissions
-user assignable 'thumbnail'
+**Document details**
+
+- the original file
+- associated metadata
+- who the 'creator' gives keys to
+- user assignable 'thumbnail'
 
 #### VERSIONING
 
-Each version of a file has an ID (the hash of its bytes), and records what it is BASED_ON: the version, or versions, it
-was made from.
+Each version of a document has an ID (the hash of its bytes), and records what it is BASED_ON: the version, or versions,
+it was made from. The original file is never altered: a version points to it, as one of its sections.
 
 This way, you can always trace back and undo
 
 #### SECTIONS
 
-Everything stored is ENCRYPTED, each section separately. So a peer need not be trusted, or even private, and it does not
+Every object is ENCRYPTED, each section separately. So a peer need not be trusted, or even private, and it does not
 matter who keeps a copy. What you use to control access is management of KEYS (NOT WORKED OUT HOW TO HANDLE THIS).
 
 But a leaked key cannot be taken back: whoever has kept a copy can read it.
@@ -145,8 +146,8 @@ with DRM).
 
 #### API-Server
 
-We will construct an API which allows easy access to POSTING, and UPDATING FILE objects (essentially the album manager).
-It is part of the IPAM server, which holds the storage it publishes ("Storage", below), plus database INDEXES for
+We will construct an API which allows easy access to adding FILEs, and new versions of documents (essentially the album
+manager). It is part of the IPAM server, which holds the storage it publishes ("Storage", below), plus database INDEXES for
 likely/interesting keys, which it can always rebuild from that storage.
 
 In this way, it can always RECONSTRUCT and load balance requests.
@@ -170,9 +171,10 @@ them treated as the same (they both show up in a gallery view next to one anothe
 
 How to handle this problem? One idea is DELETE one (but which?). And what about immutability didn't you understand?
 Another approach is to create a MERGE record, saying this image SUBSUMES this other image. And indexes and futurue
-queries can then tell that a merge has happened (and undo if they wish or accept if they wish). This can be done with 
-BasedOn: having potentially MULTIPLE values (the versioning scheme). Either way, rollup ("Documents and rollup", below)
-then treats them as one document.
+queries can then tell that a merge has happened (and undo if they wish or accept if they wish). Rollup
+("Documents and rollup", below) then treats them as one document. BASED_ON would not do for this, though it may list
+several versions: it is part of the version, so everyone who has it would get the merge, while a MERGE record is each
+person's own.
 
 ### Splitting a Versioned-Document-Instance into a two (orphaning)
 
@@ -187,7 +189,7 @@ changes: BASED_ON still says where they came from, and rollup ("Documents and ro
 ## Storage
 
 How IPAM keeps and finds everything it stores (planned: none of this is written yet). It is loosely modeled on
-peer-to-peer file sharing such as BitTorrent. This is about storage only: everything it holds is encrypted, so it does not
+peer-to-peer file sharing such as BitTorrent. This is about storage only: its objects are encrypted, so it does not
 matter to this layer who keeps a copy. The keys to decrypt are separate, though giving them out will probably work the same
 way, by invitation.
 
@@ -200,11 +202,14 @@ way, by invitation.
   inside one would go stale for good.
 - Objects are stored encrypted, and the ID is the hash of the encrypted bytes, so anyone can copy and check an object
   without being able to read it.
+- Encrypting gives different bytes each time, so the same photo imported twice is two objects (rollup still groups them).
+  Copies made by sharing are the same object.
 
 ### Peers
 
 Anyone can start an IPAM server. It holds whatever storage its owner chooses to publish, and that is all it offers to
-others. Getting started needs nothing more: no extra computer, cloud storage or paid service.
+others. Getting started needs no extra computer, cloud storage or paid service, except between two routers that cannot be
+got through ("Networking", below).
 
 Its owner invites others to connect. An invitation exchanges the two servers' keys, and only invited servers get in.
 Connected servers fetch each other's objects peer to peer, from whichever has them.
@@ -212,10 +217,34 @@ Connected servers fetch each other's objects peer to peer, from whichever has th
 Until something is pinned (below), it can be fetched only while a server holding it is running. And home computers sit
 behind routers, so they need help to find each other, and some pairs need a relay to pass their data ("Networking", below).
 
+### Layout of a shared root
+
+A shared root is the folder, or S3 bucket, that holds what a server publishes. It has two folders:
+
+- **Data:** the objects, each a file named by its ID. (With millions of them, probably split into subfolders by the first
+  characters of the ID, as git does.)
+- **Changes:** files numbered 1, 2, 3 and so on, each listing the IDs of objects added together.
+
+So finding what is new does not mean looking through terabytes of Data: a reader remembers the number of the last change
+file it read, and asks for the next until there is none.
+
+To add objects:
+1. Write each into Data under a temporary name, and rename it once it is all there.
+2. Write a change file listing them, under the next free number, in a single step that fails if the number is taken (S3
+   has this too, as a conditional write). If it fails, read what took the number, redo whatever depended on it (e.g. a new
+   list of latest versions, "Finding things", below), and try the number after.
+
+The change file is what makes an addition happen: readers see all of it or none, and no change file names an object that
+is not yet there. A crash before step 2 leaves objects that no change file lists. They do no harm beyond taking space:
+now and then the server can compare Data with what the change files list, and remove old leftovers.
+
+Change files hold nothing but IDs, and are not encrypted, so a server needs no keys to follow them.
+
 ### Finding things
 
 A server can be asked for:
-- **Everything it publishes:** the IDs of its objects.
+- **What is new:** its change files after the last one the asker has read ("Layout of a shared root", above). Read from
+  the first, they list everything it publishes.
 - **Its starting points**, such as Sterling's albums: for each name, the ID of the latest version. Follow the IDs in it, to
   versions of documents, their sections, and earlier versions.
 
@@ -224,16 +253,18 @@ no server anywhere still has it, it is lost. IPFS could search its whole network
 make copies on purpose (Copying, below).
 
 A starting point is a name, not an ID, because following an ID leads only to that version and older ones. A hash cannot show
-that a version is the latest, so the owner signs the list that says so. Each server writes only its own list, so no two
-overwrite each other. If two lists give versions of which neither is based on the other, both stand until someone merges
-them ("Merging two Versioned-Document-Instance", above).
+that a version is the latest, so the owner signs the list that says so. The list is an object too: the change file that
+adds one says that it is the list, and the last such is current. Each server writes only its own list, so no two owners
+overwrite each other. If two lists give versions of which neither is based on the other, both stand until someone makes a
+version BASED_ON both.
 
 ### Copying
 
 **When someone shares an album with you, your server keeps a copy of its objects, by default** (decided 2026-12-25).
 That keeps the photos alive when someone's server goes away: everyone who shares an album is a backup of it. It also means:
 - Sharing cannot be taken back. You can stop sharing new photos, not recall those already copied.
-- Deleting has to be recorded, like a new version, or a deleted photo comes back from the next copy that still has it.
+- Deleting has to be recorded (a DELETE, "Documents and rollup", below), or a deleted photo comes back from the next copy
+  that still has it.
 - It takes disk space, so there has to be a way to turn it off (e.g. for a very large album).
 
 ### Pinning
@@ -280,16 +311,18 @@ the networks and devices it sees.)
 
 - **Rules:** two versions are of one document when one is BASED_ON the other, or both came from the same original file. So
   importing a photo twice, or on two machines, still gives one document. As every version carries the original file's hash,
-  this works even when the versions in between are unreachable. Both are inside the encryption, so only someone with the
-  keys can group versions.
+  this works even when the versions in between are unreachable. Both are in the version itself, not in a section, and
+  encrypted: whoever can read a version can group it, and nobody else can.
 - **People correct the rules,** with records of their own (objects too): a MERGE says that two versions are of one
-  document; a SPLIT, that a version, and what is based on it, is a document of its own. Each person's rollup follows their
-  own records, so two people can group differently.
+  document; a SPLIT, that a version, and what is based on it, is a document of its own; a DELETE, that a document is
+  deleted. A record overrides the rules, so a SPLIT holds although both sides came from one original file. Where one
+  person's records disagree, the latest wins. Each person's rollup follows their own records, so two people can group
+  differently.
 - **To refer to a document,** name any of its versions: rollup finds the document that holds it.
 
-Nothing about grouping is written into the versions, so a better rule (e.g. one that matches a re-encoded copy) applies to
-old photos too, and a wrong grouping can be undone. A rule should err toward keeping things apart: a missed match costs a
-MERGE, but a wrong one is much harder to see.
+Versions say only what they were made from (BASED_ON, and the original file); grouping is worked out when they are read.
+So a better rule (e.g. one that matches a re-encoded copy) applies to old photos too, and a wrong grouping can be undone. A
+rule should err toward keeping things apart: a missed match costs a MERGE, but a wrong one is much harder to see.
 
 ### Networking
 
@@ -298,7 +331,8 @@ Reaching a friend's server through both home routers is a part not to write ours
   as the free meeting place: each server posts where it can be reached, signed with its key, and encrypted so only those
   invited can read it. libtorrent can also ask a router to open a port, if we want that.
 - [libdatachannel](https://github.com/paullouisageneau/libdatachannel) for the connection: it gets through routers ("hole
-  punching", by its [libjuice](https://github.com/paullouisageneau/libjuice)), and encrypts what it carries.
+  punching", by its [libjuice](https://github.com/paullouisageneau/libjuice)), and encrypts what it carries. That needs a
+  free public STUN server, which tells each side the address it shows the internet.
 
 Some pairs of routers cannot be got through, and need a relay, which a pinning service could be. Not yet checked: that
 libtorrent's DHT serves well this way, without torrents.
@@ -324,9 +358,16 @@ and worth studying before we write this.
 
 - Who is IPAM for first: Sterling's own collection, both families, or strangers? And what will it do for them that Google
   Photos, Immich or digiKam does not? (Perhaps: tags and history that outlive any one app or company.)
-- Keys: who holds them, how one is given to a person or a group, and what happens when one is lost or leaked.
+- Keys: who holds them, how one is given to a person or a group, and what happens when one is lost or leaked. Changing
+  one is not simple: re-encrypting changes IDs, which BASED_ON names.
+- Should the encryption be derived from the content, so that the same photo imported twice is one object? That saves space
+  and pinning cost, but lets anyone holding a photo check that you have it. (Leaning no.)
+- How do your friends get into a pinning service, to fetch what you pinned? Perhaps your server tells it whom to let in.
+- Should someone else's DELETE hide your copy?
+- After a shared root is restored from a backup, its change numbers must not be used again, or readers who had seen them
+  skip what is now under them. How?
 - Signing: is a server's key also its owner's identity, or does a person have their own, across their servers?
-- As everything stored is encrypted, does storage need invitations at all? Requiring one limits who can connect to your
+- As every object is encrypted, does storage need invitations at all? Requiring one limits who can connect to your
   server, and use its bandwidth.
 - Does an album mean the exact versions it lists, or their documents (and so show later changes)?
 - The form of an ID: SHA-256, probably, with the algorithm named in the ID so that it can change.
